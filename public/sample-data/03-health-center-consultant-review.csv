@@ -1,0 +1,11 @@
+﻿Project,Drawing No.,Drawing Title,Discipline,Submittal Type,Rev,Action Code,Date Submitted,Date Returned,Remarks
+Al-Noor Health Center,HC-AR-001,Site Plan,Architectural,Design Drawing,0,A,01/02/2025,14/02/2025,
+Al-Noor Health Center,HC-AR-002,Floor Plans,Architectural,Design Drawing,0,C,01/02/2025,16/02/2025,Update room data sheets
+Al-Noor Health Center,HC-AR-002,Floor Plans,Architectural,Design Drawing,1,B,03/03/2025,17/03/2025,Minor comments
+Al-Noor Health Center,HC-ST-101,Foundation Layout,Structural,Design Drawing,0,A,05/02/2025,20/02/2025,
+Al-Noor Health Center,HC-ME-201,HVAC Ducting,Mechanical,Shop Drawing,0,D,10/03/2025,24/03/2025,Not compliant with specs
+Al-Noor Health Center,HC-ME-201,HVAC Ducting,Mechanical,Shop Drawing,1,C,07/04/2025,21/04/2025,
+Al-Noor Health Center,HC-ME-201,HVAC Ducting,Mechanical,Shop Drawing,2,Under Review,12/05/2025,,
+Al-Noor Health Center,HC-EL-301,Lighting Layout,Electrical,Shop Drawing,0,A,15/03/2025,29/03/2025,
+Al-Noor Health Center,HC-PL-401,Plumbing Risers,Plumbing,Shop Drawing,0,B,18/03/2025,01/04/2025,
+Al-Noor Health Center,HC-FF-501,Fire Sprinkler Layout,Fire Fighting,Shop Drawing,0,D,20/03/2025,05/04/2025,Hydraulic calc missing
