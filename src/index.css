@@ -1,0 +1,100 @@
+@import '@fontsource/ibm-plex-sans-arabic/400.css';
+@import '@fontsource/ibm-plex-sans-arabic/500.css';
+@import '@fontsource/ibm-plex-sans-arabic/600.css';
+@import '@fontsource/ibm-plex-sans-arabic/700.css';
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'IBM Plex Sans Arabic', system-ui, 'Segoe UI', Tahoma, sans-serif;
+  --color-brand-50: #eef6f4;
+  --color-brand-100: #d5e9e4;
+  --color-brand-200: #a9d2c8;
+  --color-brand-500: #1f7a6c;
+  --color-brand-600: #176457;
+  --color-brand-700: #0f4c45;
+  --color-brand-800: #0b3a35;
+  --color-gold-500: #a8874f;
+  --color-ink: #1c2321;
+  --color-ink-2: #5b6663;
+  --color-line: #e3e8e6;
+  --color-page: #f4f6f5;
+}
+
+html,
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility card {
+  @apply rounded-xl border border-line bg-white shadow-[0_1px_2px_rgba(16,24,22,0.04)];
+}
+
+@utility btn {
+  @apply inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn border-brand-700 bg-brand-700 text-white hover:bg-brand-800;
+}
+@utility btn-secondary {
+  @apply btn border-line bg-white text-ink hover:bg-brand-50;
+}
+@utility btn-danger {
+  @apply btn border-red-200 bg-white text-red-700 hover:bg-red-50;
+}
+
+@utility field {
+  @apply rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm text-ink outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+}
+
+@utility cell-input {
+  @apply w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-[13px] outline-none hover:border-line focus:border-brand-500 focus:bg-white;
+}
+
+.inferred {
+  background: #fff7e6;
+}
+
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+  html,
+  body {
+    background: #fff;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9pt;
+  }
+  .print-table th,
+  .print-table td {
+    border: 1px solid #c9d1ce;
+    padding: 3px 5px;
+    text-align: right;
+  }
+  .print-table th {
+    background: #e7efed !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-break {
+    break-before: page;
+  }
+}
