@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
-import { breakdown, computeKpis, projectLabel } from '../lib/derive'
+import { breakdown, computeKpis, projectLabel, visibleCategories } from '../lib/derive'
 import { registerColumns } from '../lib/export'
-import { CATEGORY_LABELS, CATEGORY_ORDER, DISCIPLINE_LABELS, PHASE_LABELS, UNSPECIFIED } from '../lib/labels'
+import { CATEGORY_LABELS, DISCIPLINE_LABELS, PHASE_LABELS, UNSPECIFIED } from '../lib/labels'
 import { projectKey } from '../lib/normalize'
 import { useData } from '../state/store'
 import { describeFilters, useProjectOptions } from './FilterBar'
@@ -12,6 +12,7 @@ export default function PrintReport() {
   const { options } = useProjectOptions()
   const k = useMemo(() => computeKpis(filtered), [filtered])
   if (!filtered.length) return null
+  const cats = visibleCategories(k.hasRequiredRegister)
   const tables: [string, ReturnType<typeof breakdown>][] = [
     ['حسب المشروع', breakdown(filtered, (d) => projectLabel(d.projectName))],
     ['حسب المرحلة', breakdown(filtered, (d) => (d.phase ? PHASE_LABELS[d.phase] : UNSPECIFIED))],
@@ -29,11 +30,11 @@ export default function PrintReport() {
       <table className="print-table">
         <tbody>
           <tr>
-            <th>إجمالي التسليمات</th><th>المعتمدة</th><th>قيد المراجعة</th><th>المطلوب تعديلها</th><th>المرفوضة</th><th>لم تُقدَّم</th><th>غير محددة</th><th>نسبة الاعتماد</th>
+            <th>إجمالي التسليمات</th><th>المعتمدة</th><th>قيد المراجعة</th><th>المطلوب تعديلها</th><th>المرفوضة</th>{k.hasRequiredRegister && <th>لم تُقدَّم</th>}<th>غير محددة</th><th>نسبة الاعتماد</th>
           </tr>
           <tr>
             <td>{k.submitted}</td><td>{k.approved}</td><td>{k.under_review}</td><td>{k.revise}</td><td>{k.rejected}</td>
-            <td>{k.hasRequiredRegister || k.not_submitted ? k.not_submitted : '—'}</td><td>{k.unknown}</td>
+            {k.hasRequiredRegister && <td>{k.not_submitted}</td>}<td>{k.unknown}</td>
             <td>{k.approvalRate === null ? '—' : `${(k.approvalRate * 100).toFixed(1)}%`}</td>
           </tr>
         </tbody>
@@ -45,14 +46,14 @@ export default function PrintReport() {
             <thead>
               <tr>
                 <th>البند</th><th>الإجمالي</th>
-                {CATEGORY_ORDER.map((c) => <th key={c}>{CATEGORY_LABELS[c]}</th>)}
+                {cats.map((c) => <th key={c}>{CATEGORY_LABELS[c]}</th>)}
               </tr>
             </thead>
             <tbody>
               {data.map((b) => (
                 <tr key={b.name}>
                   <td>{b.name}</td><td>{b.total}</td>
-                  {CATEGORY_ORDER.map((c) => <td key={c}>{b.counts[c]}</td>)}
+                  {cats.map((c) => <td key={c}>{b.counts[c]}</td>)}
                 </tr>
               ))}
             </tbody>

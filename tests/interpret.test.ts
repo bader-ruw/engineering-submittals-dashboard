@@ -34,9 +34,35 @@ describe('interpret tables', () => {
     expect(b.approvalDate).toBeNull()
   })
 
-  it('treats a list without status columns as a required-drawings register', () => {
+  it('does not assume a list without status columns is a required-drawings register', () => {
     const res = interpret(table([['Project', 'Drawing No', 'Title', 'Discipline', 'Phase'], ['HC', 'HC-AR-1', 'Plan', 'Arch', 'Design']]))
-    expect(res.rows[0].kind).toBe('required')
+    expect(res.rows[0].kind).toBe('submittal')
+    expect(res.rows[0].approvalStatus).toBeNull()
+    expect(res.rows[0].submissionStatus).toBeNull()
+    expect(res.rows[0].requiredEvidence ?? null).toBeNull()
+    expect(res.warnings.join(' ')).toContain('لا يرد فيه ما يدل صراحةً')
+  })
+
+  it('classifies a register only when the source says so explicitly (title row or sheet name)', () => {
+    const byTitle = interpret(table([['MASTER DRAWING LIST'], ['Project', 'Drawing No', 'Title'], ['HC', 'HC-AR-1', 'Plan']]))
+    expect(byTitle.rows[0].kind).toBe('required')
+    expect(byTitle.rows[0].requiredEvidence).toBe('MASTER DRAWING LIST')
+    const byContext = interpret(table([['رقم المخطط', 'اسم المخطط'], ['S-AR-1', 'مسقط']], ['سجل المخططات المطلوبة']))
+    expect(byContext.rows[0].kind).toBe('required')
+    const byMdl = interpret(table([['Drawing No', 'Title'], ['S-AR-1', 'Plan']], ['Health Center MDL']))
+    expect(byMdl.rows[0].kind).toBe('required')
+    // a word that merely contains "required" is not evidence
+    const notMarker = interpret(table([['Drawing No', 'Title'], ['S-AR-1', 'Plan']], ['Revisions required by consultant']))
+    expect(notMarker.rows[0].kind).toBe('submittal')
+  })
+
+  it('an explicit register that also carries statuses keeps both the requirement and the submission', () => {
+    const res = interpret(table([['Drawing No', 'Title', 'Status', 'Submitted'], ['HC-AR-1', 'Plan', 'Approved', '2025-02-01'], ['HC-AR-2', 'Sections', '', '']], ['Master Drawing List']))
+    const kinds = res.rows.map((r) => `${r.drawingNo}:${r.kind}`)
+    expect(kinds).toEqual(['HC-AR-1:required', 'HC-AR-1:submittal', 'HC-AR-2:required'])
+    expect(res.rows[0].approvalStatus).toBeNull()
+    expect(res.rows[1].approvalStatus).toBe('approved')
+    expect(res.rows[1].submissionDate).toBe('2025-02-01')
   })
 
   it('section rows set phase/discipline; missing values stay null', () => {

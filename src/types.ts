@@ -77,6 +77,12 @@ export interface ExtractedRow {
   source: SourceRef
   /** Fields that were derived from context (sheet name, heading, drawing-number code) rather than read from the row itself. */
   inferred: FieldKey[]
+  /**
+   * The text in the source that explicitly identifies a required-drawings register (MDL), e.g. the
+   * sheet name "Health Center MDL" or the title "سجل المخططات المطلوبة". Only rows with this evidence
+   * are classified as required drawings automatically.
+   */
+  requiredEvidence?: string | null
 }
 
 export interface StoredRow extends ExtractedRow {
@@ -112,6 +118,8 @@ export interface Drawing {
   approvalDate: string | null
   /** Listed in a required-drawings register. */
   inRequiredRegister: boolean
+  /** The drawing's project has a required-drawings register; only then can "not submitted" be counted. */
+  projectHasRegister: boolean
   /** All submittal records for this drawing, latest first. */
   history: StoredRow[]
   /** The record(s) that define the current status. */

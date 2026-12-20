@@ -4,6 +4,7 @@ import ReviewTable, { rowProblem } from '../components/ReviewTable'
 import type { Backup } from '../lib/db'
 import { exportBackup } from '../lib/export'
 import { interpret } from '../lib/extract/interpret'
+import { confirmKindChange } from '../lib/kind'
 import { ACCEPT, detectKind, readFile } from '../lib/extract/readers'
 import { KIND_LABELS } from '../lib/labels'
 import { useData } from '../state/store'
@@ -17,6 +18,10 @@ interface Job {
   progress?: string
   ratio?: number
   rows: ExtractedRow[]
+  /** Kind of each row as detected from the file's content (to restore «كما استُخرج تلقائيًا»). */
+  autoKinds?: Record<string, RowKind>
+  /** File-level kind chosen by the user ('' = as detected). */
+  kindMode?: '' | RowKind
   warnings: string[]
   summary?: string
   error?: string
@@ -64,7 +69,8 @@ export default function Upload({ onDone }: { onDone: () => void }) {
       try {
         const parsed = await readFile(next.file, (progress, ratio) => patch(next.id, { progress, ratio }))
         const res = interpret(parsed)
-        patch(next.id, { status: 'review', rows: res.rows, warnings: res.warnings, summary: res.summary, progress: undefined })
+        const autoKinds = Object.fromEntries(res.rows.map((r) => [r.id, r.kind]))
+        patch(next.id, { status: 'review', rows: res.rows, autoKinds, kindMode: '', warnings: res.warnings, summary: res.summary, progress: undefined })
       } catch (e) {
         patch(next.id, { status: 'error', error: e instanceof Error ? e.message : String(e) })
       }
@@ -92,8 +98,17 @@ export default function Upload({ onDone }: { onDone: () => void }) {
     patch(job.id, { status: 'committed', result: { added: batch.rowCount, duplicates: batch.skippedDuplicates } })
   }
 
-  const setKindAll = (job: Job, kind: RowKind) =>
-    patch(job.id, { rows: job.rows.map((r) => (r.kind === 'final_approval' ? r : { ...r, kind })) })
+  const setKindAll = (job: Job, mode: '' | RowKind) => {
+    const auto = job.autoKinds ?? {}
+    if (mode === '') {
+      // back to the classification detected from the file's content
+      patch(job.id, { kindMode: '', rows: job.rows.map((r) => (auto[r.id] ? { ...r, kind: auto[r.id] } : r)) })
+      return
+    }
+    const affected = job.rows.filter((r) => r.kind !== 'final_approval')
+    if (!confirmKindChange(affected, mode)) return
+    patch(job.id, { kindMode: mode, rows: job.rows.map((r) => (r.kind === 'final_approval' ? r : { ...r, kind: mode })) })
+  }
 
   const fillProject = (job: Job, name: string) =>
     patch(job.id, { rows: job.rows.map((r) => (r.projectName ? r : { ...r, projectName: name })) })
@@ -284,7 +299,7 @@ function JobCard({
   onRows: (rows: ExtractedRow[]) => void
   onCommit: () => Promise<void>
   onDiscard: () => void
-  onKindAll: (k: RowKind) => void
+  onKindAll: (k: '' | RowKind) => void
   onFillProject: (name: string) => void
 }) {
   const [project, setProject] = useState('')
@@ -368,7 +383,7 @@ function JobCard({
           <div className="flex flex-wrap items-end gap-3 text-xs">
             <label className="flex flex-col gap-1 text-ink-2">
               نوع بيانات الملف
-              <select className="field" defaultValue="" onChange={(e) => e.target.value && onKindAll(e.target.value as RowKind)}>
+              <select className="field" value={job.kindMode ?? ''} aria-label="نوع بيانات الملف" onChange={(e) => onKindAll(e.target.value as '' | RowKind)}>
                 <option value="">كما استُخرج تلقائيًا</option>
                 <option value="submittal">سجل تسليمات / اعتمادات</option>
                 <option value="required">سجل المخططات المطلوبة (MDL)</option>

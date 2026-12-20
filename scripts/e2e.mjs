@@ -78,6 +78,19 @@ try {
   }
   if (SHOTS) await page.screenshot({ path: join(SHOTS, 'upload-review.png'), fullPage: false })
 
+  // ------------------------------------------------------------ re-classification that contradicts the content is warned
+  const job03 = page.locator('[data-testid=job][data-file="03-health-center-consultant-review.csv"]')
+  const kindsOf = (job) => job.locator('[data-testid=review-table] select[aria-label=kind]').evaluateAll((s) => s.map((x) => x.value).join(','))
+  const kinds03 = await kindsOf(job03)
+  let dialogText = ''
+  page.once('dialog', (d) => { dialogText = d.message(); d.dismiss() })
+  await job03.getByLabel('نوع بيانات الملف').selectOption('required')
+  await page.waitForTimeout(200)
+  check('conflicting file type → warning', dialogText.includes('يتعارض مع محتوى الملف'), dialogText.slice(0, 120))
+  check('cancelled change keeps detected kinds', (await kindsOf(job03)) === kinds03 && (await job03.getByLabel('نوع بيانات الملف').inputValue()) === '')
+  const job01 = page.locator('[data-testid=job][data-file="01-master-drawing-list.xlsx"]')
+  check('MDL detected from explicit title', (await kindsOf(job01)).split(',').every((k) => k === 'required'), await kindsOf(job01))
+
   // ------------------------------------------------------------ commit all
   await page.getByRole('button', { name: /اعتماد جميع الملفات المراجَعة/ }).click()
   await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=job]')].every((j) => j.dataset.status === 'committed'), null, { timeout: 30000 })
@@ -105,6 +118,10 @@ try {
   await page.getByRole('button', { name: 'إعادة الضبط' }).click()
   await page.getByLabel('التخصص الهندسي', { exact: true }).selectOption('electrical')
   check('filter discipline', (await kpi('submitted')) === '7', await kpi('submitted'))
+  await page.getByRole('button', { name: 'إعادة الضبط' }).click()
+  await page.getByLabel('المشروع', { exact: true }).selectOption({ label: 'Municipal Services Building' })
+  check('no MDL for project → «لم تُقدَّم» hidden', (await page.locator('[data-kpi=not_submitted]').count()) === 0 && (await page.locator('[data-kpi=submitted]').count()) === 1)
+  check('no MDL for project → status filter has no «لم تُقدَّم»', (await page.getByLabel('حالة الاعتماد', { exact: true }).locator('option[value=not_submitted]').count()) === 0)
   await page.getByRole('button', { name: 'إعادة الضبط' }).click()
 
   // ------------------------------------------------------------ register: search, history, status filter

@@ -4,7 +4,7 @@ import { BreakdownChart, StatusDonut } from '../components/Charts'
 import ExportButtons from '../components/ExportButtons'
 import FilterBar from '../components/FilterBar'
 import StatusBadge from '../components/StatusBadge'
-import { breakdown, computeKpis, NONE, projectLabel } from '../lib/derive'
+import { breakdown, computeKpis, isSubmitted, NONE, projectLabel } from '../lib/derive'
 import { CATEGORY_COLORS, DISCIPLINE_LABELS, PHASE_LABELS, UNSPECIFIED } from '../lib/labels'
 import { projectKey } from '../lib/normalize'
 import { useData } from '../state/store'
@@ -41,7 +41,7 @@ export default function Dashboard({ onUpload, onRegister }: { onUpload: () => vo
       const key = d.projectName ? projectKey(d.projectName) : NONE
       const p = map.get(key) ?? { name: projectLabel(d.projectName), key, total: 0, submitted: 0, approved: 0 }
       p.total++
-      if (d.category !== 'not_submitted') p.submitted++
+      if (isSubmitted(d)) p.submitted++
       if (d.category === 'approved') p.approved++
       map.set(key, p)
     }
@@ -83,7 +83,7 @@ export default function Dashboard({ onUpload, onRegister }: { onUpload: () => vo
         <p className="card p-8 text-center text-ink-2">لا توجد مخططات مطابقة للفلاتر المحددة.</p>
       ) : (
         <>
-          <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7" aria-label="مؤشرات الأداء">
+          <section className={`grid grid-cols-2 gap-3 md:grid-cols-4 ${k.hasRequiredRegister ? 'xl:grid-cols-7' : 'xl:grid-cols-6'}`} aria-label="مؤشرات الأداء">
             <div className="card col-span-2 flex flex-col justify-between bg-brand-700 p-4 text-white md:col-span-1">
               <span className="text-xs font-medium text-white/80">نسبة الاعتماد</span>
               <span className="text-[40px] font-semibold leading-none" data-kpi="rate">{rate}</span>
@@ -96,14 +96,16 @@ export default function Dashboard({ onUpload, onRegister }: { onUpload: () => vo
             <Kpi id="under_review" label="قيد المراجعة" value={k.under_review} category="under_review" onClick={pick('under_review')} />
             <Kpi id="revise" label="المطلوب تعديلها" value={k.revise} sub="تشمل المعتمد مع ملاحظات" category="revise" onClick={pick('revise')} />
             <Kpi id="rejected" label="المرفوضة" value={k.rejected} category="rejected" onClick={pick('rejected')} />
-            <Kpi
-              id="not_submitted"
-              label="لم تُقدَّم"
-              value={k.hasRequiredRegister || k.not_submitted ? k.not_submitted : '—'}
-              sub={k.hasRequiredRegister ? 'وفق سجل المخططات المطلوبة' : 'لا يتوفر سجل مخططات مطلوبة'}
-              category="not_submitted"
-              onClick={k.not_submitted ? pick('not_submitted') : undefined}
-            />
+            {k.hasRequiredRegister && (
+              <Kpi
+                id="not_submitted"
+                label="لم تُقدَّم"
+                value={k.not_submitted}
+                sub="وفق سجل المخططات المطلوبة"
+                category="not_submitted"
+                onClick={k.not_submitted ? pick('not_submitted') : undefined}
+              />
+            )}
           </section>
           {k.unknown > 0 && (
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -176,7 +178,7 @@ export default function Dashboard({ onUpload, onRegister }: { onUpload: () => vo
           </div>
           <BreakdownChart title="الحالة حسب التخصص الهندسي" data={byDisc} />
           <p className="flex flex-wrap items-center gap-2 text-xs text-ink-2">
-            مفتاح الحالات: <StatusBadge category="approved" /> <StatusBadge category="under_review" /> <StatusBadge category="revise" /> <StatusBadge category="rejected" /> <StatusBadge category="not_submitted" />
+            مفتاح الحالات: <StatusBadge category="approved" /> <StatusBadge category="under_review" /> <StatusBadge category="revise" /> <StatusBadge category="rejected" />{k.hasRequiredRegister && <> <StatusBadge category="not_submitted" /></>}
           </p>
         </>
       )}

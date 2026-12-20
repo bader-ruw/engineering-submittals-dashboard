@@ -63,6 +63,26 @@ describe('derive', () => {
     expect(d.find((x) => x.drawingNo === 'A-101')!.inRequiredRegister).toBe(true)
   })
 
+  it('without a register, "not submitted" is neither counted nor treated as a submittal', () => {
+    const d = deriveDrawings([row({ approvalStatus: 'approved' }), row({ drawingNo: 'A-102', submissionStatus: 'not_submitted', approvalStatus: 'not_submitted' })])
+    const k = computeKpis(d)
+    expect(k.hasRequiredRegister).toBe(false)
+    expect(k.not_submitted).toBe(0)
+    expect(k.submitted).toBe(1)
+    expect(k.approvalRate).toBe(1)
+    const x = d.find((y) => y.drawingNo === 'A-102')!
+    expect(x.category).toBe('unknown')
+    expect(x.approvalStatus).toBe('not_submitted')
+    expect(x.categoryNote).toContain('لا يتوفر سجل مخططات مطلوبة')
+  })
+
+  it('a register only covers its own project', () => {
+    const d = deriveDrawings([row({ kind: 'required', projectName: 'P1' }), row({ projectName: 'P2', submissionStatus: 'not_submitted' })])
+    expect(d.find((x) => x.projectName === 'P1')!.category).toBe('not_submitted')
+    expect(d.find((x) => x.projectName === 'P2')!.category).toBe('unknown')
+    expect(computeKpis(d.filter((x) => x.projectName === 'P2')).hasRequiredRegister).toBe(false)
+  })
+
   it('does not invent a status', () => {
     const d = deriveDrawings([row({})])
     expect(d[0].category).toBe('unknown')

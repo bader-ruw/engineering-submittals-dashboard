@@ -95,7 +95,7 @@ export function BreakdownChart({ title, data, maxBars = 12 }: { title: string; d
                       {b.counts[c]}
                     </td>
                   ))}
-                  <td className="px-2 text-center">{pct(b.counts.approved, b.total - b.counts.not_submitted)}</td>
+                  <td className="px-2 text-center">{pct(b.counts.approved, b.submitted)}</td>
                 </tr>
               ))}
             </tbody>

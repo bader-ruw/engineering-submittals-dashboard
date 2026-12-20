@@ -1,6 +1,6 @@
 import type { Drawing, ProjectFinalApproval, StoredRow } from '../types'
-import { breakdown, computeKpis, projectLabel } from './derive'
-import { APPROVAL_LABELS, CATEGORY_LABELS, CATEGORY_ORDER, DISCIPLINE_LABELS, KIND_LABELS, METHOD_LABELS, PHASE_LABELS, SUBMISSION_LABELS, UNSPECIFIED } from './labels'
+import { breakdown, computeKpis, projectLabel, visibleCategories } from './derive'
+import { APPROVAL_LABELS, CATEGORY_LABELS, DISCIPLINE_LABELS, KIND_LABELS, METHOD_LABELS, PHASE_LABELS, SUBMISSION_LABELS, UNSPECIFIED } from './labels'
 
 const v = (x: string | null | undefined) => x ?? ''
 
@@ -100,7 +100,7 @@ export async function exportExcel(drawings: Drawing[], rows: StoredRow[], finals
     ['قيد المراجعة', k.under_review],
     ['المطلوب تعديلها (تشمل المعتمد مع ملاحظات)', k.revise],
     ['المرفوضة', k.rejected],
-    ['لم تُقدَّم', k.hasRequiredRegister || k.not_submitted ? k.not_submitted : 'لا يتوفر سجل مخططات مطلوبة'],
+    ...(k.hasRequiredRegister ? [['لم تُقدَّم', k.not_submitted] as [string, number]] : []),
     ['حالة غير محددة', k.unknown],
     ['نسبة الاعتماد (المعتمدة ÷ المقدمة)', k.approvalRate === null ? '—' : `${(k.approvalRate * 100).toFixed(1)}%`],
   ]
@@ -109,11 +109,12 @@ export async function exportExcel(drawings: Drawing[], rows: StoredRow[], finals
   const addBreakdown = (title: string, items: ReturnType<typeof breakdown>) => {
     s.addRow([])
     s.addRow([title]).font = { bold: true }
-    const h = s.addRow(['', 'الإجمالي', ...CATEGORY_ORDER.map((c) => CATEGORY_LABELS[c]), 'نسبة الاعتماد'])
+    const cats = visibleCategories(k.hasRequiredRegister)
+    const h = s.addRow(['', 'الإجمالي', ...cats.map((c) => CATEGORY_LABELS[c]), 'نسبة الاعتماد'])
     h.eachCell((c) => Object.assign(c, { style: { ...c.style, ...header } }))
     for (const b of items) {
-      const sub = b.total - b.counts.not_submitted
-      s.addRow([b.name, b.total, ...CATEGORY_ORDER.map((c) => b.counts[c]), sub ? `${((b.counts.approved / sub) * 100).toFixed(1)}%` : '—'])
+      const sub = b.submitted
+      s.addRow([b.name, b.total, ...cats.map((c) => b.counts[c]), sub ? `${((b.counts.approved / sub) * 100).toFixed(1)}%` : '—'])
     }
   }
   addBreakdown('حسب المشروع', breakdown(drawings, (d) => projectLabel(d.projectName)))
