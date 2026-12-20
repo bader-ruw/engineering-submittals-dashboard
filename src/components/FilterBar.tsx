@@ -1,7 +1,7 @@
 import { RotateCcw } from 'lucide-react'
 import { useMemo } from 'react'
-import { EMPTY_FILTERS, NONE } from '../lib/derive'
-import { CATEGORY_LABELS, CATEGORY_ORDER, DISCIPLINE_LABELS, PHASE_LABELS, PHASE_ORDER, UNSPECIFIED } from '../lib/labels'
+import { applyFilters, EMPTY_FILTERS, NONE, visibleCategories } from '../lib/derive'
+import { CATEGORY_LABELS, DISCIPLINE_LABELS, PHASE_LABELS, PHASE_ORDER, UNSPECIFIED } from '../lib/labels'
 import { projectKey } from '../lib/normalize'
 import { useData } from '../state/store'
 import type { Discipline, Filters } from '../types'
@@ -36,6 +36,11 @@ export default function FilterBar() {
     return s
   }, [drawings])
   const phases = useMemo(() => new Set(drawings.map((d) => d.phase)), [drawings])
+  // «لم تُقدَّم» is offered only when the selected project(s) have a required-drawings register (MDL)
+  const hasRegister = useMemo(
+    () => drawings.some((d) => d.projectHasRegister && (!filters.project || applyFilters([d], { ...EMPTY_FILTERS, project: filters.project }).length > 0)),
+    [drawings, filters.project],
+  )
   const set = (k: keyof Filters) => (e: React.ChangeEvent<HTMLSelectElement>) => setFilters({ ...filters, [k]: e.target.value })
   const active = Object.values(filters).some(Boolean)
 
@@ -83,7 +88,7 @@ export default function FilterBar() {
         حالة الاعتماد
         <select className="field" value={filters.category} onChange={set('category')} aria-label="حالة الاعتماد">
           <option value="">كل الحالات</option>
-          {CATEGORY_ORDER.map((c) => (
+          {visibleCategories(hasRegister || filters.category === 'not_submitted').map((c) => (
             <option key={c} value={c}>
               {CATEGORY_LABELS[c]}
             </option>

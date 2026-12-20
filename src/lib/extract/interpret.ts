@@ -86,6 +86,21 @@ function projectFromLine(line: string): string | null {
   return v
 }
 
+// Wording that explicitly identifies a required-drawings register (MDL). Matched on folded text.
+const REGISTER_MARKERS_LATIN = /\b(master (drawing|document|deliverables?) (list|register|schedule)|mdl|required drawings?( list| register)?|list of required drawings|drawings? to be submitted)\b/
+const REGISTER_MARKERS_AR = ['سجل المخططات المطلوبة', 'قائمة المخططات المطلوبة', 'جدول المخططات المطلوبة', 'المخططات المطلوب تقديمها', 'سجل المخططات الرئيسي', 'القائمة الرئيسية للمخططات', 'قائمة المخططات الرئيسية'].map(fold)
+
+/** Returns the source text that explicitly says this is a required-drawings register, if any. */
+export function registerMarker(texts: string[]): string | null {
+  for (const t of texts) {
+    const s = cleanText(t)
+    if (!s || s.length > 120) continue
+    const f = fold(s)
+    if (REGISTER_MARKERS_LATIN.test(f) || REGISTER_MARKERS_AR.some((m) => f.includes(m))) return s
+  }
+  return null
+}
+
 /** Update context from a free line ("Project: X", "Shop Drawings – Electrical"...). Returns true if it was a context-only line. */
 function absorbContext(line: string, ctx: Ctx, allowPhaseDisc = true): void {
   const p = projectFromLine(line)
@@ -196,7 +211,7 @@ function isHeader(map: ColumnMap): boolean {
   return identifying && informative
 }
 
-function interpretTable(unit: TableUnit, fileName: string, ctxIn: Ctx, out: ExtractedRow[], textFallback: (u: TextUnit) => void): void {
+function interpretTable(unit: TableUnit, fileName: string, ctxIn: Ctx, out: ExtractedRow[], warnings: string[], textFallback: (u: TextUnit) => void): void {
   const ctx: Ctx = { ...ctxIn }
   unit.context.forEach((c) => absorbContext(c, ctx))
 
@@ -232,18 +247,25 @@ function interpretTable(unit: TableUnit, fileName: string, ctxIn: Ctx, out: Extr
   }
 
   // rows above the header carry context (project name, phase…)
+  const preHeader: string[] = []
   for (let i = 0; i < headerIdx; i++) {
     const cells = unit.rows[i].map(cellText).filter(Boolean)
     if (!cells.length) continue
     const joined = cells.length === 2 && (matchHeader(cells[0]) || /[:：]$/.test(cells[0])) ? `${cells[0].replace(/[:：]$/, '')}: ${cells[1]}` : cells.join(' ')
     absorbContext(joined, ctx)
+    preHeader.push(joined)
     const d = cells.length === 2 && foldLabel(cells[0]).includes('تاريخ') ? parseDate(cells[1]) : null
     if (d) ctx.submissionDate = d
   }
 
   let cols = map.cols
   const statusCols = () => cols.approvalStatus !== undefined || cols.submissionStatus !== undefined || cols.submissionDate !== undefined || cols.approvalDate !== undefined
-  let kindDefault: RowKind = statusCols() ? 'submittal' : 'required'
+  // A table is a required-drawings register only when the source says so explicitly (sheet name,
+  // title or heading). A plain list without status columns is NOT assumed to be one.
+  const marker = registerMarker([...unit.context, ...preHeader])
+  if (marker) warnings.push(`«${unit.location}»: صُنّف سجل مخططات مطلوبة لوروده صراحةً في المصدر: «${marker}».`)
+  else if (!statusCols())
+    warnings.push(`«${unit.location}»: لا يحتوي أعمدة حالة أو تواريخ، ولا يرد فيه ما يدل صراحةً على أنه سجل مخططات مطلوبة — استُخرجت سجلاته كتسليمات بحالة غير محددة دون افتراض حالة.`)
   const sectionCtx: Ctx = { ...ctx }
   let prev: ExtractedRow | null = null
 
@@ -257,7 +279,6 @@ function interpretTable(unit: TableUnit, fileName: string, ctxIn: Ctx, out: Extr
     const m = mapHeaderRow(row)
     if (isHeader(m) && m.count >= Math.min(3, map.count)) {
       cols = m.cols
-      kindDefault = statusCols() ? 'submittal' : 'required'
       prev = null
       continue
     }
@@ -307,7 +328,8 @@ function interpretTable(unit: TableUnit, fileName: string, ctxIn: Ctx, out: Extr
       continue
     }
 
-    const r = emptyRow(source, kindDefault)
+    const r = emptyRow(source, marker ? 'required' : 'submittal')
+    r.requiredEvidence = marker
     r.projectName = getT('projectName') || null
     r.drawingNo = drawingNo || null
     r.drawingTitle = title || null
@@ -316,15 +338,16 @@ function interpretTable(unit: TableUnit, fileName: string, ctxIn: Ctx, out: Extr
     r.phase = parsePhase(phaseCell, true)
     const discCell = getT('discipline')
     r.discipline = parseDiscipline(discCell, true)
-    if (kindDefault === 'submittal') {
-      r.approvalStatus = st.approval
-      r.submissionStatus = sub.submission ?? st.submission ?? (sub.approval === 'not_submitted' ? 'not_submitted' : null)
-      if (!r.approvalStatus && sub.approval && sub.approval !== 'not_submitted') r.approvalStatus = sub.approval
-      if (sub.approval === 'not_submitted') r.approvalStatus = 'not_submitted'
-      r.rawStatus = [statusText, subText].filter(Boolean).join(' / ') || null
-      r.submissionDate = parseDate(get('submissionDate'))
-      r.approvalDate = parseDate(get('approvalDate'))
+    // status / dates exactly as written in the row
+    const status: Partial<ExtractedRow> = {
+      approvalStatus: sub.approval === 'not_submitted' ? 'not_submitted' : (st.approval ?? sub.approval),
+      submissionStatus: sub.submission ?? st.submission ?? (sub.approval === 'not_submitted' ? 'not_submitted' : null),
+      rawStatus: [statusText, subText].filter(Boolean).join(' / ') || null,
+      submissionDate: parseDate(get('submissionDate')),
+      approvalDate: parseDate(get('approvalDate')),
     }
+    const hasStatusData = !!(status.approvalStatus || status.submissionStatus || status.rawStatus || status.submissionDate || status.approvalDate)
+    if (!marker) Object.assign(r, status)
     if (!hasContent(r)) continue
     if (r.drawingNo && !/\d/.test(r.drawingNo) && !r.drawingTitle && !r.approvalStatus && !r.submissionStatus) continue
     // a title-only row directly under a drawing in a rebuilt table is a wrapped title
@@ -335,6 +358,11 @@ function interpretTable(unit: TableUnit, fileName: string, ctxIn: Ctx, out: Extr
     finalizeRow(r, sectionCtx, true)
     out.push(r)
     prev = r
+    // a register row that also carries a status/date keeps that information as its own submittal record
+    if (marker && hasStatusData) {
+      const s: ExtractedRow = { ...r, ...status, id: uid('x'), kind: 'submittal', requiredEvidence: null, inferred: r.inferred.filter((f) => f !== 'submissionStatus' && f !== 'submissionDate') }
+      out.push(finalizeRow(s, sectionCtx, false))
+    }
   }
 }
 
@@ -505,7 +533,7 @@ export function interpret(parsed: ParsedFile): ExtractionResult {
     if (u.method === 'ocr') ocr++
     if (u.kind === 'table') {
       tables++
-      interpretTable(u, parsed.fileName, ctx, rows, (t) => {
+      interpretTable(u, parsed.fileName, ctx, rows, warnings, (t) => {
         textLines += t.lines.length
         interpretText(t, parsed.fileName, { ...ctx }, rows)
       })

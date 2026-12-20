@@ -1,5 +1,6 @@
 import { AlertTriangle, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { confirmKindChange } from '../lib/kind'
 import { APPROVAL_LABELS, DISCIPLINE_LABELS, KIND_LABELS, METHOD_LABELS, PHASE_LABELS, SUBMISSION_LABELS } from '../lib/labels'
 import type { ApprovalStatus, Discipline, ExtractedRow, FieldKey, Phase, RowKind, SubmissionStatus } from '../types'
 
@@ -90,7 +91,10 @@ export default function ReviewTable({ rows, onChange }: Props) {
               return (
                 <tr key={r.id} className={`border-b border-line/70 align-top ${problem ? 'bg-red-50/60' : ''}`}>
                   <td className="px-1">
-                    <select className="cell-input w-[120px]" value={r.kind} aria-label="kind" onChange={(e) => update(r.id, { kind: e.target.value as RowKind })}>
+                    <select className="cell-input w-[120px]" value={r.kind} aria-label="kind" onChange={(e) => {
+                        const kind = e.target.value as RowKind
+                        if (confirmKindChange([r], kind)) update(r.id, { kind })
+                      }}>
                       {(Object.keys(KIND_LABELS) as RowKind[]).map((k) => (
                         <option key={k} value={k}>
                           {KIND_LABELS[k]}

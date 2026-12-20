@@ -78,6 +78,9 @@ export function deriveDrawings(rows: StoredRow[]): Drawing[] {
     else groups.set(k, [r])
   }
 
+  // "not submitted" can only be established against a required-drawings register (MDL) of the project
+  const registerProjects = new Set(rows.filter((r) => r.kind === 'required').map((r) => projectKey(r.projectName)))
+
   const drawings: Drawing[] = []
   for (const [key, all] of groups) {
     const phases = [...new Set(all.map((r) => r.phase).filter(Boolean))] as Phase[]
@@ -91,7 +94,7 @@ export function deriveDrawings(rows: StoredRow[]): Drawing[] {
         parts.set(k, [...(parts.get(k) ?? []), r])
       }
     }
-    for (const [k, group] of parts) drawings.push(buildDrawing(k, group))
+    for (const [k, group] of parts) drawings.push(buildDrawing(k, group, registerProjects))
   }
   return drawings.sort(
     (a, b) =>
@@ -101,7 +104,7 @@ export function deriveDrawings(rows: StoredRow[]): Drawing[] {
   )
 }
 
-function buildDrawing(key: string, group: StoredRow[]): Drawing {
+function buildDrawing(key: string, group: StoredRow[], registerProjects: Set<string>): Drawing {
   const subs = group.filter((r) => r.kind === 'submittal').sort(revisionOrder)
   const reqs = group.filter((r) => r.kind === 'required').sort((a, b) => a.seq - b.seq)
   const history = [...subs].reverse()
@@ -120,6 +123,7 @@ function buildDrawing(key: string, group: StoredRow[]): Drawing {
     phase: pick('phase'),
     discipline: pick('discipline'),
     inRequiredRegister: reqs.length > 0,
+    projectHasRegister: registerProjects.has(projectKey(pick('projectName'))),
     history,
   }
 
@@ -153,7 +157,12 @@ function buildDrawing(key: string, group: StoredRow[]): Drawing {
     const ur = [...sameRev].reverse().find((r) => r.approvalStatus === 'under_review')!
     if (!(rowDate(ur) && rowDate(decision) && rowDate(ur) > rowDate(decision))) merged.approvalStatus = decision.approvalStatus
   }
-  const { category, note } = categoryOf(merged.approvalStatus ?? null, merged.submissionStatus ?? null)
+  let { category, note } = categoryOf(merged.approvalStatus ?? null, merged.submissionStatus ?? null)
+  if (category === 'not_submitted' && !base.projectHasRegister) {
+    // stated in the source, but without the project's register it is not counted as "not submitted"
+    category = 'unknown'
+    note = 'ورد في المصدر أنه لم يُقدَّم، ولا يتوفر سجل مخططات مطلوبة للمشروع — لا يُحتسب ضمن «لم تُقدَّم» ولا ضمن التسليمات'
+  }
   return {
     ...base,
     currentRevision: latest.revision,
@@ -197,26 +206,39 @@ export interface Kpis {
   unknown: number
   /** approved / submitted (drawings that have at least one submission) */
   approvalRate: number | null
+  /** At least one of the drawings belongs to a project with a required-drawings register (MDL). */
   hasRequiredRegister: boolean
 }
 
 export function computeKpis(drawings: Drawing[]): Kpis {
   const c: Record<StatusCategory, number> = { approved: 0, under_review: 0, revise: 0, rejected: 0, not_submitted: 0, unknown: 0 }
   for (const d of drawings) c[d.category]++
-  const submitted = drawings.length - c.not_submitted
+  const submitted = drawings.filter(isSubmitted).length
   return {
     totalDrawings: drawings.length,
     submitted,
     ...c,
     approvalRate: submitted ? c.approved / submitted : null,
-    hasRequiredRegister: drawings.some((d) => d.inRequiredRegister),
+    hasRequiredRegister: drawings.some((d) => d.projectHasRegister),
   }
 }
 
 export interface Breakdown {
   name: string
   total: number
+  /** drawings counted as submittals (denominator of the approval rate) */
+  submitted: number
   counts: Record<StatusCategory, number>
+}
+
+/** A drawing the source says was not submitted is never counted as a submittal. */
+export function isSubmitted(d: Drawing): boolean {
+  return d.category !== 'not_submitted' && d.submissionStatus !== 'not_submitted'
+}
+
+/** Status categories to show: «لم تُقدَّم» only when a required-drawings register (MDL) is available. */
+export function visibleCategories(hasRequiredRegister: boolean): StatusCategory[] {
+  return hasRequiredRegister ? CATEGORY_ORDER : CATEGORY_ORDER.filter((c) => c !== 'not_submitted')
 }
 
 export function breakdown(drawings: Drawing[], by: (d: Drawing) => string): Breakdown[] {
@@ -225,10 +247,11 @@ export function breakdown(drawings: Drawing[], by: (d: Drawing) => string): Brea
     const name = by(d)
     let b = map.get(name)
     if (!b) {
-      b = { name, total: 0, counts: Object.fromEntries(CATEGORY_ORDER.map((c) => [c, 0])) as Record<StatusCategory, number> }
+      b = { name, total: 0, submitted: 0, counts: Object.fromEntries(CATEGORY_ORDER.map((c) => [c, 0])) as Record<StatusCategory, number> }
       map.set(name, b)
     }
     b.total++
+    if (isSubmitted(d)) b.submitted++
     b.counts[d.category]++
   }
   return [...map.values()]
